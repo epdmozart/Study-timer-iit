@@ -1,0 +1,791 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Study Timer</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400;500&family=Playfair+Display:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0d0f14;
+    --surface: #13161e;
+    --card: #1a1e2a;
+    --border: #252a38;
+    --accent: #c8a96e;
+    --accent2: #5c8fff;
+    --danger: #e05252;
+    --green: #52c97a;
+    --text: #e8e4dc;
+    --muted: #6b7280;
+    --mono: 'DM Mono', monospace;
+    --serif: 'Playfair Display', serif;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--mono);
+    min-height: 100vh;
+    padding: 24px 16px 60px;
+    background-image: radial-gradient(ellipse at 20% 0%, #1a1530 0%, transparent 60%),
+                      radial-gradient(ellipse at 80% 100%, #0a1525 0%, transparent 60%);
+  }
+
+  .header {
+    text-align: center;
+    margin-bottom: 32px;
+  }
+
+  .header h1 {
+    font-family: var(--serif);
+    font-size: clamp(1.6rem, 5vw, 2.4rem);
+    font-weight: 400;
+    color: var(--accent);
+    letter-spacing: 0.02em;
+  }
+
+  .header p {
+    font-size: 0.72rem;
+    color: var(--muted);
+    margin-top: 6px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+
+  /* Clock */
+  .clock-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 28px 20px 24px;
+    margin-bottom: 16px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .clock-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, var(--accent), transparent);
+    opacity: 0;
+    transition: opacity 0.4s;
+  }
+  .clock-card.running::before { opacity: 1; animation: shimmer 2s infinite; }
+  @keyframes shimmer {
+    0% { background-position: -200% 0; }
+    100% { background-position: 200% 0; }
+  }
+
+  .live-time {
+    text-align: center;
+    font-size: 0.7rem;
+    color: var(--muted);
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    margin-bottom: 10px;
+  }
+
+  .live-clock {
+    text-align: center;
+    font-family: var(--mono);
+    font-size: clamp(2.4rem, 10vw, 4.2rem);
+    font-weight: 300;
+    letter-spacing: 0.04em;
+    color: var(--text);
+    margin-bottom: 6px;
+    transition: color 0.3s;
+  }
+  .clock-card.running .live-clock { color: var(--accent); }
+
+  .session-elapsed {
+    text-align: center;
+    font-size: 0.72rem;
+    color: var(--muted);
+    margin-bottom: 22px;
+    min-height: 18px;
+  }
+  .session-elapsed span { color: var(--accent2); }
+
+  /* Subject select */
+  .subject-row {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    justify-content: center;
+    margin-bottom: 20px;
+  }
+
+  .subject-btn {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 5px 14px;
+    font-family: var(--mono);
+    font-size: 0.72rem;
+    color: var(--muted);
+    cursor: pointer;
+    transition: all 0.2s;
+    letter-spacing: 0.05em;
+  }
+  .subject-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .subject-btn.active {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #0d0f14;
+    font-weight: 500;
+  }
+
+  /* Start/Stop */
+  .timer-controls {
+    display: flex;
+    gap: 12px;
+    justify-content: center;
+  }
+
+  .btn-main {
+    padding: 13px 40px;
+    border-radius: 10px;
+    border: none;
+    font-family: var(--mono);
+    font-size: 0.8rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: all 0.2s;
+    font-weight: 500;
+  }
+
+  .btn-start {
+    background: var(--accent);
+    color: #0d0f14;
+  }
+  .btn-start:hover { background: #d9bb80; transform: translateY(-1px); }
+
+  .btn-stop {
+    background: transparent;
+    border: 1px solid var(--danger);
+    color: var(--danger);
+  }
+  .btn-stop:hover { background: var(--danger); color: #fff; transform: translateY(-1px); }
+
+  .btn-pomo {
+    background: transparent;
+    border: 1px solid var(--accent2);
+    color: var(--accent2);
+    padding: 13px 20px;
+    border-radius: 10px;
+    border: none;
+    font-family: var(--mono);
+    font-size: 0.75rem;
+    cursor: pointer;
+    transition: all 0.2s;
+    border: 1px solid var(--accent2);
+    letter-spacing: 0.06em;
+  }
+  .btn-pomo:hover { background: var(--accent2); color: #fff; }
+
+  /* Stats row */
+  .stats-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+
+  .stat-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px 12px;
+    text-align: center;
+  }
+
+  .stat-label {
+    font-size: 0.62rem;
+    color: var(--muted);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+
+  .stat-value {
+    font-size: 1.5rem;
+    font-weight: 300;
+    color: var(--text);
+  }
+
+  .stat-value.highlight { color: var(--accent); }
+  .stat-value.blue { color: var(--accent2); }
+  .stat-value.green { color: var(--green); }
+
+  /* Progress bar */
+  .goal-section {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px;
+    margin-bottom: 16px;
+  }
+
+  .goal-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 10px;
+  }
+
+  .goal-label {
+    font-size: 0.68rem;
+    color: var(--muted);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+
+  .goal-pct {
+    font-size: 0.8rem;
+    color: var(--accent);
+  }
+
+  .progress-bar {
+    height: 5px;
+    background: var(--border);
+    border-radius: 999px;
+    overflow: hidden;
+  }
+
+  .progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--accent2), var(--accent));
+    border-radius: 999px;
+    transition: width 0.6s ease;
+  }
+
+  .goal-input-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 10px;
+  }
+
+  .goal-input-row label {
+    font-size: 0.65rem;
+    color: var(--muted);
+    letter-spacing: 0.08em;
+    white-space: nowrap;
+  }
+
+  input[type="number"] {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 0.8rem;
+    padding: 5px 10px;
+    width: 70px;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+  input[type="number"]:focus { border-color: var(--accent); }
+
+  /* Session log */
+  .section-title {
+    font-size: 0.68rem;
+    color: var(--muted);
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    margin-bottom: 10px;
+  }
+
+  .log-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 16px;
+  }
+
+  .log-item {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 14px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    animation: fadeIn 0.3s ease;
+  }
+
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .log-left { display: flex; flex-direction: column; gap: 3px; }
+  .log-subject { font-size: 0.75rem; color: var(--text); }
+  .log-time { font-size: 0.65rem; color: var(--muted); }
+  .log-right { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
+  .log-dur { font-size: 0.85rem; color: var(--accent); }
+  .log-pomo { font-size: 0.62rem; color: var(--accent2); }
+
+  .subject-dot {
+    display: inline-block;
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    margin-right: 6px;
+  }
+
+  /* Weekly chart */
+  .week-section {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px;
+    margin-bottom: 16px;
+  }
+
+  .week-bars {
+    display: flex;
+    align-items: flex-end;
+    gap: 6px;
+    height: 72px;
+    margin-top: 12px;
+  }
+
+  .week-col {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    height: 100%;
+    justify-content: flex-end;
+  }
+
+  .week-bar-wrap {
+    width: 100%;
+    background: var(--border);
+    border-radius: 4px 4px 0 0;
+    height: 56px;
+    display: flex;
+    align-items: flex-end;
+    overflow: hidden;
+  }
+
+  .week-bar-fill {
+    width: 100%;
+    background: linear-gradient(180deg, var(--accent2), #3a5fc0);
+    border-radius: 4px 4px 0 0;
+    transition: height 0.6s ease;
+    min-height: 2px;
+  }
+
+  .week-bar-fill.today-bar {
+    background: linear-gradient(180deg, var(--accent), #b8924a);
+  }
+
+  .week-day {
+    font-size: 0.58rem;
+    color: var(--muted);
+    letter-spacing: 0.05em;
+  }
+
+  .week-hrs {
+    font-size: 0.58rem;
+    color: var(--muted);
+  }
+
+  /* Pomodoro dots */
+  .pomo-section {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px;
+    margin-bottom: 16px;
+  }
+
+  .pomo-dots {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 10px;
+  }
+
+  .pomo-dot {
+    width: 28px; height: 28px;
+    border-radius: 50%;
+    border: 1.5px solid var(--border);
+    background: var(--card);
+    transition: all 0.3s;
+    position: relative;
+  }
+
+  .pomo-dot.filled {
+    background: var(--accent2);
+    border-color: var(--accent2);
+    box-shadow: 0 0 8px rgba(92, 143, 255, 0.4);
+  }
+
+  .pomo-dot.group-end {
+    margin-right: 6px;
+  }
+
+  .empty-state {
+    text-align: center;
+    font-size: 0.72rem;
+    color: var(--muted);
+    padding: 20px 0;
+  }
+
+  .toast {
+    position: fixed;
+    bottom: 24px;
+    left: 50%;
+    transform: translateX(-50%) translateY(80px);
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 20px;
+    font-size: 0.75rem;
+    color: var(--text);
+    transition: transform 0.3s ease;
+    z-index: 100;
+    white-space: nowrap;
+  }
+  .toast.show { transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>Study Timer</h1>
+  <p>JEE Advanced Preparation</p>
+</div>
+
+<!-- Clock + Timer Card -->
+<div class="clock-card" id="clockCard">
+  <div class="live-time">Current Time</div>
+  <div class="live-clock" id="liveClock">--:--:--</div>
+  <div class="session-elapsed" id="sessionElapsed">Not studying</div>
+
+  <div class="subject-row" id="subjectRow">
+    <button class="subject-btn active" data-sub="Physics" onclick="selectSubject(this)">Physics</button>
+    <button class="subject-btn" data-sub="Chemistry" onclick="selectSubject(this)">Chemistry</button>
+    <button class="subject-btn" data-sub="Maths" onclick="selectSubject(this)">Maths</button>
+    <button class="subject-btn" data-sub="Other" onclick="selectSubject(this)">Other</button>
+  </div>
+
+  <div class="timer-controls">
+    <button class="btn-main btn-start" id="mainBtn" onclick="toggleTimer()">▶ Start</button>
+    <button class="btn-pomo" onclick="logPomodoro()" title="Log one Pomodoro (25 min)">🍅 +Pomo</button>
+  </div>
+</div>
+
+<!-- Stats -->
+<div class="stats-row">
+  <div class="stat-card">
+    <div class="stat-label">Today</div>
+    <div class="stat-value highlight" id="statToday">0.0h</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Pomos</div>
+    <div class="stat-value blue" id="statPomos">0</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Sessions</div>
+    <div class="stat-value green" id="statSessions">0</div>
+  </div>
+</div>
+
+<!-- Daily Goal Progress -->
+<div class="goal-section">
+  <div class="goal-header">
+    <div class="goal-label">Daily Goal</div>
+    <div class="goal-pct" id="goalPct">0%</div>
+  </div>
+  <div class="progress-bar"><div class="progress-fill" id="progressFill" style="width:0%"></div></div>
+  <div class="goal-input-row">
+    <label>Goal (hrs):</label>
+    <input type="number" id="goalInput" value="10" min="1" max="20" step="0.5" onchange="updateGoal()">
+  </div>
+</div>
+
+<!-- Pomodoro tracker -->
+<div class="pomo-section">
+  <div class="section-title">Today's Pomodoros</div>
+  <div class="pomo-dots" id="pomoDots"></div>
+</div>
+
+<!-- Weekly Chart -->
+<div class="week-section">
+  <div class="section-title">This Week</div>
+  <div class="week-bars" id="weekBars"></div>
+</div>
+
+<!-- Session Log -->
+<div class="section-title">Session Log</div>
+<div class="log-list" id="logList">
+  <div class="empty-state">No sessions yet. Hit Start to begin.</div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const SUBJECTS = {
+  Physics:   '#5c8fff',
+  Chemistry: '#c8a96e',
+  Maths:     '#52c97a',
+  Other:     '#9b7fea'
+};
+
+const STORAGE_KEY = 'studytimerv3';
+let state = loadState();
+
+let timerInterval = null;
+let clockInterval = null;
+let sessionStart = null;
+let running = false;
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch(e) {}
+  return { sessions: [], pomos: 0, goalHrs: 10, date: todayStr() };
+}
+
+function saveState() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+}
+
+function todayStr() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function checkDateReset() {
+  if (state.date !== todayStr()) {
+    state.date = todayStr();
+    state.pomos = 0;
+    saveState();
+  }
+}
+
+function selectSubject(el) {
+  document.querySelectorAll('.subject-btn').forEach(b => b.classList.remove('active'));
+  el.classList.add('active');
+}
+
+function getSubject() {
+  const el = document.querySelector('.subject-btn.active');
+  return el ? el.dataset.sub : 'Physics';
+}
+
+function toggleTimer() {
+  if (!running) startTimer();
+  else stopTimer();
+}
+
+function startTimer() {
+  running = true;
+  sessionStart = new Date();
+  document.getElementById('mainBtn').textContent = '■ Stop';
+  document.getElementById('mainBtn').className = 'btn-main btn-stop';
+  document.getElementById('clockCard').classList.add('running');
+  timerInterval = setInterval(updateElapsed, 1000);
+  updateElapsed();
+}
+
+function stopTimer() {
+  if (!sessionStart) return;
+  running = false;
+  clearInterval(timerInterval);
+
+  const end = new Date();
+  const durMs = end - sessionStart;
+  const durHrs = durMs / 3600000;
+
+  if (durHrs < 0.008) { // less than ~30s, ignore
+    document.getElementById('mainBtn').textContent = '▶ Start';
+    document.getElementById('mainBtn').className = 'btn-main btn-start';
+    document.getElementById('clockCard').classList.remove('running');
+    document.getElementById('sessionElapsed').textContent = 'Not studying';
+    sessionStart = null;
+    return;
+  }
+
+  const session = {
+    subject: getSubject(),
+    startTime: sessionStart.toTimeString().slice(0, 5),
+    endTime: end.toTimeString().slice(0, 5),
+    durHrs: Math.round(durHrs * 100) / 100,
+    pomos: 0,
+    date: todayStr()
+  };
+
+  state.sessions.unshift(session);
+  saveState();
+
+  document.getElementById('mainBtn').textContent = '▶ Start';
+  document.getElementById('mainBtn').className = 'btn-main btn-start';
+  document.getElementById('clockCard').classList.remove('running');
+  document.getElementById('sessionElapsed').textContent = 'Not studying';
+  sessionStart = null;
+
+  showToast(`Session saved: ${fmtHrs(session.durHrs)} of ${session.subject}`);
+  render();
+}
+
+function logPomodoro() {
+  checkDateReset();
+  state.pomos = (state.pomos || 0) + 1;
+  saveState();
+  showToast('🍅 Pomodoro logged!');
+  render();
+}
+
+function updateElapsed() {
+  if (!sessionStart) return;
+  const ms = new Date() - sessionStart;
+  document.getElementById('sessionElapsed').innerHTML =
+    `Session: <span>${fmtMs(ms)}</span>`;
+}
+
+function fmtMs(ms) {
+  const s = Math.floor(ms / 1000);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = s % 60;
+  if (h > 0) return `${h}h ${pad(m)}m ${pad(sec)}s`;
+  return `${pad(m)}m ${pad(sec)}s`;
+}
+
+function fmtHrs(h) {
+  if (h < 1) return `${Math.round(h * 60)}m`;
+  return `${h.toFixed(1)}h`;
+}
+
+function pad(n) { return String(n).padStart(2, '0'); }
+
+function updateGoal() {
+  state.goalHrs = parseFloat(document.getElementById('goalInput').value) || 10;
+  saveState();
+  render();
+}
+
+function todaySessions() {
+  return state.sessions.filter(s => s.date === todayStr());
+}
+
+function todayHrs() {
+  return todaySessions().reduce((a, s) => a + s.durHrs, 0);
+}
+
+function weekData() {
+  const days = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+  const today = new Date();
+  const result = [];
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date(today);
+    d.setDate(today.getDate() - i);
+    const ds = d.toISOString().slice(0, 10);
+    const hrs = state.sessions.filter(s => s.date === ds).reduce((a, s) => a + s.durHrs, 0);
+    result.push({ day: days[d.getDay()], hrs, isToday: ds === todayStr() });
+  }
+  return result;
+}
+
+function render() {
+  checkDateReset();
+
+  // live clock
+  const now = new Date();
+  document.getElementById('liveClock').textContent =
+    `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+
+  // stats
+  const th = todayHrs();
+  const sessions = todaySessions();
+  document.getElementById('statToday').textContent = fmtHrs(th);
+  document.getElementById('statPomos').textContent = state.pomos || 0;
+  document.getElementById('statSessions').textContent = sessions.length;
+
+  // goal
+  const goal = state.goalHrs || 10;
+  document.getElementById('goalInput').value = goal;
+  const pct = Math.min(100, Math.round((th / goal) * 100));
+  document.getElementById('goalPct').textContent = pct + '%';
+  document.getElementById('progressFill').style.width = pct + '%';
+
+  // pomodoros
+  const pomos = state.pomos || 0;
+  const dotsEl = document.getElementById('pomoDots');
+  if (pomos === 0) {
+    dotsEl.innerHTML = '<span style="font-size:0.7rem;color:var(--muted)">No pomodoros yet. Use 🍅 to log one.</span>';
+  } else {
+    let html = '';
+    for (let i = 0; i < Math.max(pomos, 16); i++) {
+      const filled = i < pomos;
+      const groupEnd = (i + 1) % 4 === 0 ? 'group-end' : '';
+      html += `<div class="pomo-dot ${filled ? 'filled' : ''} ${groupEnd}" title="Pomodoro ${i+1}"></div>`;
+    }
+    dotsEl.innerHTML = html;
+  }
+
+  // weekly bars
+  const week = weekData();
+  const maxHrs = Math.max(...week.map(d => d.hrs), goal * 0.5, 1);
+  const barsEl = document.getElementById('weekBars');
+  barsEl.innerHTML = week.map(d => {
+    const heightPct = (d.hrs / maxHrs) * 100;
+    return `<div class="week-col">
+      <div class="week-bar-wrap">
+        <div class="week-bar-fill ${d.isToday ? 'today-bar' : ''}" style="height:${heightPct}%"></div>
+      </div>
+      <div class="week-day" style="${d.isToday ? 'color:var(--accent)' : ''}">${d.day}</div>
+      <div class="week-hrs">${d.hrs > 0 ? fmtHrs(d.hrs) : ''}</div>
+    </div>`;
+  }).join('');
+
+  // session log
+  const allSessions = state.sessions.slice(0, 20);
+  const logEl = document.getElementById('logList');
+  if (allSessions.length === 0) {
+    logEl.innerHTML = '<div class="empty-state">No sessions yet. Hit Start to begin.</div>';
+  } else {
+    logEl.innerHTML = allSessions.map((s, i) => {
+      const color = SUBJECTS[s.subject] || '#9b7fea';
+      const isToday = s.date === todayStr();
+      return `<div class="log-item">
+        <div class="log-left">
+          <div class="log-subject">
+            <span class="subject-dot" style="background:${color}"></span>
+            ${s.subject}
+            ${isToday ? '<span style="font-size:0.6rem;color:var(--accent);margin-left:6px">TODAY</span>' : ''}
+          </div>
+          <div class="log-time">${s.startTime} → ${s.endTime} · ${s.date}</div>
+        </div>
+        <div class="log-right">
+          <div class="log-dur">${fmtHrs(s.durHrs)}</div>
+          ${s.pomos > 0 ? `<div class="log-pomo">🍅 ${s.pomos}</div>` : ''}
+        </div>
+      </div>`;
+    }).join('');
+  }
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2500);
+}
+
+// Init
+render();
+clockInterval = setInterval(render, 1000);
+</script>
+</body>
+</html>
